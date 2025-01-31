@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { NextResponse } from "next/server";
 import { openai } from "@ai-sdk/openai";
 import { CoreMessage, generateObject, UserContent } from "ai";
 import { z } from "zod";
@@ -13,13 +13,31 @@ type Step = {
   instruction: string;
 };
 
+type LoginCredentials = {
+  username: string;
+  password: string;
+  selectors?: {
+    usernameField?: string;
+    passwordField?: string;
+    submitButton?: string;
+  };
+};
+
 async function runStagehand({
   sessionID,
   method,
   instruction,
 }: {
   sessionID: string;
-  method: "GOTO" | "ACT" | "EXTRACT" | "CLOSE" | "SCREENSHOT" | "OBSERVE" | "WAIT" | "NAVBACK";
+  method:
+    | "GOTO"
+    | "ACT"
+    | "EXTRACT"
+    | "CLOSE"
+    | "SCREENSHOT"
+    | "OBSERVE"
+    | "WAIT"
+    | "NAVBACK";
   instruction?: string;
 }) {
   const stagehand = new Stagehand({
@@ -41,7 +59,13 @@ async function runStagehand({
         break;
 
       case "ACT":
-        await page.act(instruction!);
+        await page.act({
+          action: instruction!,
+          variables: {
+            username: process.env.LINKEDIN_USERNAME!,
+            password: process.env.LINKEDIN_PASSWORD!,
+          },
+        });
         break;
 
       case "EXTRACT": {
@@ -97,20 +121,23 @@ async function sendPrompt({
   try {
     const stagehand = new Stagehand({
       browserbaseSessionID: sessionID,
-      env: "BROWSERBASE"
+      env: "BROWSERBASE",
     });
     await stagehand.init();
     currentUrl = await stagehand.page.url();
     await stagehand.close();
   } catch (error) {
-    console.error('Error getting page info:', error);
+    console.error("Error getting page info:", error);
   }
 
   const content: UserContent = [
     {
       type: "text",
-      text: `Consider the following screenshot of a web page${currentUrl ? ` (URL: ${currentUrl})` : ''}, with the goal being "${goal}".
-${previousSteps.length > 0
+      text: `Consider the following screenshot of a web page${
+        currentUrl ? ` (URL: ${currentUrl})` : ""
+      }, with the goal being "${goal}".
+${
+  previousSteps.length > 0
     ? `Previous steps taken:
 ${previousSteps
   .map(
@@ -135,13 +162,16 @@ Important guidelines:
    - Select a single option
 3. Avoid combining multiple actions in one instruction
 4. If multiple actions are needed, they should be separate steps
+5. If login is required, use the variables username and password in the instruction.
 
 If the goal has been achieved, return "close".`,
     },
   ];
 
-  // Add screenshot if navigated to a page previously
-  if (previousSteps.length > 0 && previousSteps.some((step) => step.tool === "GOTO")) {
+  if (
+    previousSteps.length > 0 &&
+    previousSteps.some((step) => step.tool === "GOTO")
+  ) {
     content.push({
       type: "image",
       image: (await runStagehand({
@@ -193,32 +223,34 @@ If the goal has been achieved, return "close".`,
 async function selectStartingUrl(goal: string) {
   const message: CoreMessage = {
     role: "user",
-    content: [{
-      type: "text",
-      text: `Given the goal: "${goal}", determine the best URL to start from.
+    content: [
+      {
+        type: "text",
+        text: `Given the goal: "${goal}", determine the best URL to start from.
 Choose from:
 1. A relevant search engine (Google, Bing, etc.)
 2. A direct URL if you're confident about the target website
 3. Any other appropriate starting point
 
-Return a URL that would be most effective for achieving this goal.`
-    }]
+Return a URL that would be most effective for achieving this goal.`,
+      },
+    ],
   };
 
   const result = await generateObject({
     model: LLMClient,
     schema: z.object({
       url: z.string().url(),
-      reasoning: z.string()
+      reasoning: z.string(),
     }),
-    messages: [message]
+    messages: [message],
   });
 
   return result.object;
 }
 
 export async function GET() {
-  return NextResponse.json({ message: 'Agent API endpoint ready' });
+  return NextResponse.json({ message: "Agent API endpoint ready" });
 }
 
 export async function POST(request: Request) {
@@ -226,55 +258,53 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { goal, sessionId, previousSteps = [], action } = body;
 
+    console.log("body", goal, sessionId, previousSteps, action);
     if (!sessionId) {
       return NextResponse.json(
-        { error: 'Missing sessionId in request body' },
+        { error: "Missing sessionId in request body" },
         { status: 400 }
       );
     }
 
-    // Handle different action types
     switch (action) {
-      case 'START': {
+      case "START": {
         if (!goal) {
           return NextResponse.json(
-            { error: 'Missing goal in request body' },
+            { error: "Missing goal in request body" },
             { status: 400 }
           );
         }
 
-        // Handle first step with URL selection
-        const { url, reasoning } = await selectStartingUrl(goal);
+        const url = "https://www.linkedin.com";
         const firstStep = {
           text: `Navigating to ${url}`,
-          reasoning,
+          reasoning: "",
           tool: "GOTO" as const,
-          instruction: url
+          instruction: url,
         };
-        
+
         await runStagehand({
           sessionID: sessionId,
           method: "GOTO",
-          instruction: url
+          instruction: url,
         });
 
-        return NextResponse.json({ 
+        return NextResponse.json({
           success: true,
           result: firstStep,
           steps: [firstStep],
-          done: false
+          done: false,
         });
       }
 
-      case 'GET_NEXT_STEP': {
+      case "GET_NEXT_STEP": {
         if (!goal) {
           return NextResponse.json(
-            { error: 'Missing goal in request body' },
+            { error: "Missing goal in request body" },
             { status: 400 }
           );
         }
 
-        // Get the next step from the LLM
         const { result, previousSteps: newPreviousSteps } = await sendPrompt({
           goal,
           sessionID: sessionId,
@@ -285,20 +315,20 @@ export async function POST(request: Request) {
           success: true,
           result,
           steps: newPreviousSteps,
-          done: result.tool === "CLOSE"
+          done: result.tool === "CLOSE",
         });
       }
 
-      case 'EXECUTE_STEP': {
+      case "EXECUTE_STEP": {
         const { step } = body;
+        console.log("step", step);
         if (!step) {
           return NextResponse.json(
-            { error: 'Missing step in request body' },
+            { error: "Missing step in request body" },
             { status: 400 }
           );
         }
 
-        // Execute the step using Stagehand
         const extraction = await runStagehand({
           sessionID: sessionId,
           method: step.tool,
@@ -319,10 +349,10 @@ export async function POST(request: Request) {
         );
     }
   } catch (error) {
-    console.error('Error in agent endpoint:', error);
+    console.error("Error in agent endpoint:", error);
     return NextResponse.json(
-      { success: false, error: 'Failed to process request' },
+      { success: false, error: "Failed to process request" },
       { status: 500 }
     );
   }
-} 
+}

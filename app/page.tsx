@@ -164,7 +164,7 @@ export default function Home() {
                         "Find decision makers from my LinkedIn connections who work at companies with 50-200 employees in the SaaS industry"
                       )
                     }
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#FF3B00] hover:text-[#FF3B00] transition-colors font-ppsupply text-left"
+                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
                   >
                     Find SaaS decision makers (50-200 employees)
                   </button>
@@ -172,19 +172,19 @@ export default function Home() {
                     onClick={() =>
                       startChat("Identify connections who recently changed jobs to Director or VP positions in B2B software companies")
                     }
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#FF3B00] hover:text-[#FF3B00] transition-colors font-ppsupply text-left"
+                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
                   >
                     New Directors/VPs in B2B software
                   </button>
                   <button
                     onClick={() => startChat("Find connections in my network who are founders or C-level executives at bootstrapped startups")}
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#FF3B00] hover:text-[#FF3B00] transition-colors font-ppsupply text-left"
+                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
                   >
                     Bootstrapped startup founders & executives
                   </button>
                   <button
-                    onClick={() => startChat("List connections who work at startups with less than 50 employees that are PMs")}
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#FF3B00] hover:text-[#FF3B00] transition-colors font-ppsupply text-left"
+                    onClick={() => startChat("List my connections who work as PMs at startups with less than 50 employees")}
+                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
                   >
                     Find me PMs at &lt;50 person startups
                   </button>
