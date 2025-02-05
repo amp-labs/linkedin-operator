@@ -59,8 +59,6 @@ export default function RootLayout({
     <html lang="en">
       <head>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        {/* Fallback for browsers that don't support SVG favicons */}
-        <link rel="alternate icon" href="/favicon.ico" />
       </head>
       <body
         className={`${inter.variable} ${ppNeue.variable} ${ppSupply.variable} font-sans antialiased bg-white text-gray-900`}
