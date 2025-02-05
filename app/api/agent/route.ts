@@ -174,9 +174,9 @@ Important guidelines:
 4. If multiple actions are needed, they should be separate steps
 5. If login is required, always prefer signing in by email & password. Use the variables LINKEDIN_USERNAME and LINKEDIN_PASSWORD passed in the instruction.
 6. When saving data, use the variables SUPABASE_URL and SUPABASE_KEY passed in the instruction.
+7. If data to be saved is available, try to save it and return "close".
 
-
-If the goal has been achieved, try to save it and return "close" if data to be saved is available.`,
+If the goal has been achieved, return "close".`,
     },
   ];
 
@@ -317,15 +317,16 @@ export async function POST(request: Request) {
           );
         }
 
-        if (step.tool === "SAVE") {
+        if (step.tool === "SAVE" || step.dataToBeSaved) {
           console.log("Saving to supabase", step);
           
           if (step.dataToBeSaved && step.dataToBeSaved.length > 0) {
             const connections = step.dataToBeSaved[0].connection;
+            console.log("connections", step.dataToBeSaved, connections);
             if (connections) {
               const { data, error } = await supabase
                 .from('connections')
-                .insert(connections.map(conn => ({
+                .insert(connections.map((conn: { name: string; bio: string; url: string; rest: object; }) => ({
                   name: conn.name,
                   bio: conn.bio,
                   profile_url: conn.url,
@@ -333,6 +334,7 @@ export async function POST(request: Request) {
                   created_at: new Date().toISOString()
                 })));
 
+              console.log("Supabase response", data, error);
               if (error) {
                 console.error("Error saving to Supabase:", error);
                 return NextResponse.json(
