@@ -183,10 +183,10 @@ export default function Home() {
                     Bootstrapped startup founders & executives
                   </button>
                   <button
-                    onClick={() => startChat("List my connections who work as PMs at startups with less than 50 employees")}
+                    onClick={() => startChat("List my connections who work as Product Managers")}
                     className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
                   >
-                    Find me PMs at &lt;50 person startups
+                    Find me PMs from my network
                   </button>
                 </div>
               </div>

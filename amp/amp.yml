@@ -1,0 +1,8 @@
+specVersion: 1.0.0
+integrations:
+  - name: connectAgentWithLinkedIn  # name this anything you'd like
+    displayName: Connect with LinkedIn
+    provider: linkedin
+    proxy:
+      enabled: true
+

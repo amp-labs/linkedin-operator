@@ -13,15 +13,6 @@ type Step = {
   instruction: string;
 };
 
-type LoginCredentials = {
-  username: string;
-  password: string;
-  selectors?: {
-    usernameField?: string;
-    passwordField?: string;
-    submitButton?: string;
-  };
-};
 
 async function runStagehand({
   sessionID,
@@ -62,8 +53,8 @@ async function runStagehand({
         await page.act({
           action: instruction!,
           variables: {
-            username: process.env.LINKEDIN_USERNAME!,
-            password: process.env.LINKEDIN_PASSWORD!,
+            LINKEDIN_USERNAME: process.env.LINKEDIN_USERNAME!,
+            LINKEDIN_PASSWORD: process.env.LINKEDIN_PASSWORD!,
           },
         });
         break;
@@ -162,7 +153,8 @@ Important guidelines:
    - Select a single option
 3. Avoid combining multiple actions in one instruction
 4. If multiple actions are needed, they should be separate steps
-5. If login is required, use the variables username and password in the instruction.
+5. If login is required, always prefer signing in by email & password. Use the variables LINKEDIN_USERNAME and LINKEDIN_PASSWORD passed in the instruction.
+
 
 If the goal has been achieved, return "close".`,
     },
@@ -195,6 +187,7 @@ If the goal has been achieved, return "close".`,
     content,
   };
 
+  console.log("USER_MESSAGE", message);
   const result = await generateObject({
     model: LLMClient,
     schema: z.object({
@@ -214,39 +207,12 @@ If the goal has been achieved, return "close".`,
     messages: [message],
   });
 
+  console.log("RESULT", result);
+
   return {
     result: result.object,
     previousSteps: [...previousSteps, result.object],
   };
-}
-
-async function selectStartingUrl(goal: string) {
-  const message: CoreMessage = {
-    role: "user",
-    content: [
-      {
-        type: "text",
-        text: `Given the goal: "${goal}", determine the best URL to start from.
-Choose from:
-1. A relevant search engine (Google, Bing, etc.)
-2. A direct URL if you're confident about the target website
-3. Any other appropriate starting point
-
-Return a URL that would be most effective for achieving this goal.`,
-      },
-    ],
-  };
-
-  const result = await generateObject({
-    model: LLMClient,
-    schema: z.object({
-      url: z.string().url(),
-      reasoning: z.string(),
-    }),
-    messages: [message],
-  });
-
-  return result.object;
 }
 
 export async function GET() {
