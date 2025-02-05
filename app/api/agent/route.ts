@@ -12,7 +12,7 @@ const supabase = createClient(
   process.env.SUPABASE_KEY!
 );
 
-export const STAGEHAND_METHODS = [
+const STAGEHAND_METHODS = [
   "GOTO",
   "ACT",
   "EXTRACT",
@@ -22,7 +22,7 @@ export const STAGEHAND_METHODS = [
   "NAVBACK",
   "SCREENSHOT",
 ] as const;
-export const SUPABASE_METHODS = ["SAVE"] as const;
+const SUPABASE_METHODS = ["SAVE"] as const;
 
 type STAGEHAND_METHOD_TYPE = (typeof STAGEHAND_METHODS)[number];
 type SUPABASE_METHOD_TYPE = (typeof SUPABASE_METHODS)[number];
