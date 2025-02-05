@@ -7,7 +7,13 @@ import AnimatedButton from "./components/AnimatedButton";
 import Image from "next/image";
 import posthog from "posthog-js";
 
-const Tooltip = ({ children, text }: { children: React.ReactNode; text: string }) => {
+const Tooltip = ({
+  children,
+  text,
+}: {
+  children: React.ReactNode;
+  text: string;
+}) => {
   return (
     <div className="relative group">
       {children}
@@ -85,12 +91,14 @@ export default function Home() {
                 width={32}
                 height={32}
               />
-              <span className="font-ppsupply text-gray-900">Open Prospector</span>
+              <span className="font-ppsupply text-gray-900">
+                Open Prospector
+              </span>
             </div>
             <div className="flex items-center gap-2">
               <a
                 href="https://github.com/amp-labs/open-prospector"
-                target="_blank" 
+                target="_blank"
                 rel="noopener noreferrer"
               >
                 <button className="h-fit flex items-center justify-center px-4 py-2 rounded-md bg-[#1b2128] hover:bg-[#1d232b] gap-1 text-sm font-medium text-white border border-pillSecondary transition-colors duration-200">
@@ -149,54 +157,26 @@ export default function Home() {
                 >
                   <div className="relative w-full">
                     <input
+                      defaultValue="Find 2 connections from my network and save it"
                       name="message"
                       type="text"
-                      placeholder="Find me PMs at <50 person startups"
-                      className="w-full px-4 py-3 pr-[100px] border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#FF3B00] focus:border-transparent font-ppsupply"
+                      placeholder="Find 2 connections from my network and save it"
+                      className="w-full px-4 py-3 pr-[100px] border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#6222e7] focus:border-transparent font-ppsupply"
                     />
                     <AnimatedButton type="submit">Run</AnimatedButton>
                   </div>
                 </form>
-                <div className="grid grid-cols-2 gap-3 w-full">
-                  <button
-                    onClick={() =>
-                      startChat(
-                        "Find decision makers from my LinkedIn connections who work at companies with 50-200 employees in the SaaS industry"
-                      )
-                    }
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
-                  >
-                    Find SaaS decision makers (50-200 employees)
-                  </button>
-                  <button
-                    onClick={() =>
-                      startChat("Identify connections who recently changed jobs to Director or VP positions in B2B software companies")
-                    }
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
-                  >
-                    New Directors/VPs in B2B software
-                  </button>
-                  <button
-                    onClick={() => startChat("Find connections in my network who are founders or C-level executives at bootstrapped startups")}
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
-                  >
-                    Bootstrapped startup founders & executives
-                  </button>
-                  <button
-                    onClick={() => startChat("Find 2 connections from my network and save them to supabase database")}
-                    className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
-                  >
-                    Find me 2 connections from my network
-                  </button>
-                </div>
               </div>
             </div>
             <p className="text-base font-ppsupply text-center mt-8">
-              Powered by{" "}
-              <a href="https://ampersand.com" className="text-[#6222e7] hover:underline">
+              Built with{" "}
+              <a
+                href="https://ampersand.com"
+                className="text-[#6222e7] hover:underline"
+              >
                 Ampersand
-              </a>
-              {" "} x {" "}
+              </a>{" "}
+              x{"  "}
               <a
                 href="https://browserbase.com"
                 className="text-[#FF3B00] hover:underline"

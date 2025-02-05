@@ -7,6 +7,8 @@ import Image from "next/image";
 import { useAtom } from "jotai/react";
 import { contextIdAtom } from "../atoms";
 import posthog from "posthog-js";
+import ReactConfetti from 'react-confetti';
+
 interface ChatFeedProps {
   initialMessage?: string;
   onClose: () => void;
@@ -53,6 +55,8 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     steps: [],
   });
 
+  const [showConfetti, setShowConfetti] = useState(false);
+
   const scrollToBottom = useCallback(() => {
     if (chatContainerRef.current) {
       chatContainerRef.current.scrollTop =
@@ -66,6 +70,9 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
       uiState.steps[uiState.steps.length - 1].tool === "CLOSE"
     ) {
       setIsAgentFinished(true);
+      setShowConfetti(true);
+      setTimeout(() => setShowConfetti(false), 5000);
+      
       fetch("/api/session", {
         method: "DELETE",
         headers: {
@@ -288,6 +295,15 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
       animate="visible"
       exit="exit"
     >
+      {showConfetti && (
+        <ReactConfetti
+          width={width}
+          height={window.innerHeight}
+          recycle={false}
+          numberOfPieces={200}
+          gravity={0.3}
+        />
+      )}
       <motion.nav
         className="flex justify-between items-center px-8 py-4 bg-white border-b border-gray-200 shadow-sm"
         initial={{ y: -20, opacity: 0 }}
