@@ -1,8 +1,16 @@
 specVersion: 1.0.0
 integrations:
-  - name: connectAgentWithLinkedIn  # name this anything you'd like
+  - name: connectAgentWithLinkedIn
     displayName: Connect with LinkedIn
     provider: linkedin
+    proxy:
+      enabled: true
+  - name: writeConnectionsAsContactsToHubspot
+    displayName: Write connections as contacts to Hubspot
+    provider: hubspot
+    write:
+      objects:
+        - objectName: contacts
     proxy:
       enabled: true
 
