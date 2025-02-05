@@ -49,6 +49,12 @@ export default function RootLayout({
     );
   }
 
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_KEY) {
+    throw new Error(
+      "Supabase credentials are missing. Please add SUPABASE_URL and SUPABASE_KEY to your .env file"
+    );
+  }
+
   return (
     <html lang="en">
       <head>

@@ -3,16 +3,36 @@ import { openai } from "@ai-sdk/openai";
 import { CoreMessage, generateObject, UserContent } from "ai";
 import { z } from "zod";
 import { ObserveResult, Stagehand } from "@browserbasehq/stagehand";
+import { createClient } from '@supabase/supabase-js'
 
 const LLMClient = openai("gpt-4o");
+
+const supabase = createClient(
+  process.env.SUPABASE_URL!,
+  process.env.SUPABASE_KEY!
+);
+
+export const STAGEHAND_METHODS = [
+  "GOTO",
+  "ACT",
+  "EXTRACT",
+  "OBSERVE",
+  "CLOSE",
+  "WAIT",
+  "NAVBACK",
+  "SCREENSHOT",
+] as const;
+export const SUPABASE_METHODS = ["SAVE"] as const;
+
+type STAGEHAND_METHOD_TYPE = (typeof STAGEHAND_METHODS)[number];
+type SUPABASE_METHOD_TYPE = (typeof SUPABASE_METHODS)[number];
 
 type Step = {
   text: string;
   reasoning: string;
-  tool: "GOTO" | "ACT" | "EXTRACT" | "OBSERVE" | "CLOSE" | "WAIT" | "NAVBACK";
+  tool: STAGEHAND_METHOD_TYPE | SUPABASE_METHOD_TYPE;
   instruction: string;
 };
-
 
 async function runStagehand({
   sessionID,
@@ -20,15 +40,7 @@ async function runStagehand({
   instruction,
 }: {
   sessionID: string;
-  method:
-    | "GOTO"
-    | "ACT"
-    | "EXTRACT"
-    | "CLOSE"
-    | "SCREENSHOT"
-    | "OBSERVE"
-    | "WAIT"
-    | "NAVBACK";
+  method: STAGEHAND_METHOD_TYPE;
   instruction?: string;
 }) {
   const stagehand = new Stagehand({
@@ -143,6 +155,13 @@ Step ${index + 1}:
   .join("\n")}`
     : ""
 }
+
+These are the variables available to you:
+${process.env.LINKEDIN_USERNAME ? `LINKEDIN_USERNAME: ${process.env.LINKEDIN_USERNAME}` : ""}
+${process.env.LINKEDIN_PASSWORD ? `LINKEDIN_PASSWORD: ${process.env.LINKEDIN_PASSWORD}` : ""}
+${process.env.SUPABASE_URL ? `SUPABASE_URL: ${process.env.SUPABASE_URL}` : ""}
+${process.env.SUPABASE_KEY ? `SUPABASE_KEY: ${process.env.SUPABASE_KEY}` : ""}
+
 Determine the immediate next step to take to achieve the goal. 
 
 Important guidelines:
@@ -154,9 +173,10 @@ Important guidelines:
 3. Avoid combining multiple actions in one instruction
 4. If multiple actions are needed, they should be separate steps
 5. If login is required, always prefer signing in by email & password. Use the variables LINKEDIN_USERNAME and LINKEDIN_PASSWORD passed in the instruction.
+6. When saving data, use the variables SUPABASE_URL and SUPABASE_KEY passed in the instruction.
 
 
-If the goal has been achieved, return "close".`,
+If the goal has been achieved, try to save it and return "close" if data to be saved is available.`,
     },
   ];
 
@@ -193,16 +213,18 @@ If the goal has been achieved, return "close".`,
     schema: z.object({
       text: z.string(),
       reasoning: z.string(),
-      tool: z.enum([
-        "GOTO",
-        "ACT",
-        "EXTRACT",
-        "OBSERVE",
-        "CLOSE",
-        "WAIT",
-        "NAVBACK",
-      ]),
+      tool: z.enum([...STAGEHAND_METHODS, ...SUPABASE_METHODS]),
       instruction: z.string(),
+      dataToBeSaved: z.array(
+        z.object({
+          connection: z.array(z.object({
+            name: z.string().describe("The name of the LinkedIn connection"),
+            bio: z.string().describe("The bio of the LinkedIn connection"),
+            url: z.string().describe("The URL of the LinkedIn connection' profile"),
+            rest: z.record(z.string(), z.any()).optional().describe("Any other data to be saved that seems relevant but this is optional"),
+          })).optional().describe("The data to be saved in the json format"), 
+        })
+      ).optional().describe("The data to be saved in the json format"), 
     }),
     messages: [message],
   });
@@ -295,22 +317,53 @@ export async function POST(request: Request) {
           );
         }
 
-        const extraction = await runStagehand({
-          sessionID: sessionId,
-          method: step.tool,
-          instruction: step.instruction,
-        });
+        if (step.tool === "SAVE") {
+          console.log("Saving to supabase", step);
+          
+          if (step.dataToBeSaved && step.dataToBeSaved.length > 0) {
+            const connections = step.dataToBeSaved[0].connection;
+            if (connections) {
+              const { data, error } = await supabase
+                .from('connections')
+                .insert(connections.map(conn => ({
+                  name: conn.name,
+                  bio: conn.bio,
+                  profile_url: conn.url,
+                  additional_data: conn.rest || {},
+                  created_at: new Date().toISOString()
+                })));
 
-        return NextResponse.json({
-          success: true,
-          extraction,
-          done: step.tool === "CLOSE"
-        });
+              if (error) {
+                console.error("Error saving to Supabase:", error);
+                return NextResponse.json(
+                  { success: false, error: "Failed to save connections" },
+                  { status: 500 }
+                );
+              }
+            }
+          }
+
+          return NextResponse.json({
+            success: true,
+            done: true,
+          });
+        } else {
+          const extraction = await runStagehand({
+            sessionID: sessionId,
+            method: step.tool,
+            instruction: step.instruction,
+          });
+          return NextResponse.json({
+            success: true,
+            extraction,
+            done: step.tool === "CLOSE",
+          });
+        }
       }
 
       default:
         return NextResponse.json(
-          { error: 'Invalid action type' },
+          { error: "Invalid action type" },
           { status: 400 }
         );
     }

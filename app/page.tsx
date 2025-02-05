@@ -183,10 +183,10 @@ export default function Home() {
                     Bootstrapped startup founders & executives
                   </button>
                   <button
-                    onClick={() => startChat("List my connections who work as Product Managers")}
+                    onClick={() => startChat("Find 2 connections from my network and save them to supabase database")}
                     className="p-3 text-sm text-gray-600 border border-gray-200 hover:border-[#6222e7] hover:text-[#6222e7] transition-colors font-ppsupply text-left"
                   >
-                    Find me PMs from my network
+                    Find me 2 connections from my network
                   </button>
                 </div>
               </div>
