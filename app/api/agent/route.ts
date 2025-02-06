@@ -174,7 +174,7 @@ Important guidelines:
 4. If multiple actions are needed, they should be separate steps
 5. If login is required, always prefer signing in by email & password. Use the variables LINKEDIN_USERNAME and LINKEDIN_PASSWORD passed in the instruction.
 6. When saving data, use the variables SUPABASE_URL and SUPABASE_KEY passed in the instruction.
-7. If dataToBeSaved is available, save it with the "SAVE" tool. Once saved, use the "CLOSE" tool as the goal has been achieved.
+7. If dataToBeSaved is available, save it with the "SAVE" tool. Once saved, use the "CLOSE" tool as the goal can be considered achieved.
 
 If the goal has been achieved, use the "CLOSE" tool & return "close".`,
     },
