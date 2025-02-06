@@ -27,7 +27,8 @@ const SUPABASE_METHODS = ["SAVE"] as const;
 const AMPERSAND_METHODS = ["SYNC"] as const;
 
 type STAGEHAND_METHOD_TYPE = (typeof STAGEHAND_METHODS)[number];
-export const TOOL_TYPES = [...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS] as const;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const TOOL_TYPES = [...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS] as const;
 
 export type ToolType = (typeof TOOL_TYPES)[number];
 
