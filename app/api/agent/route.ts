@@ -24,13 +24,17 @@ const STAGEHAND_METHODS = [
 ] as const;
 const SUPABASE_METHODS = ["SAVE"] as const;
 
+const AMPERSAND_METHODS = ["SYNC"] as const;
+
 type STAGEHAND_METHOD_TYPE = (typeof STAGEHAND_METHODS)[number];
-type SUPABASE_METHOD_TYPE = (typeof SUPABASE_METHODS)[number];
+export const TOOL_TYPES = [...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS] as const;
+
+export type ToolType = (typeof TOOL_TYPES)[number];
 
 type Step = {
   text: string;
   reasoning: string;
-  tool: STAGEHAND_METHOD_TYPE | SUPABASE_METHOD_TYPE;
+  tool: ToolType;
   instruction: string;
 };
 
@@ -162,6 +166,9 @@ ${process.env.LINKEDIN_PASSWORD ? `LINKEDIN_PASSWORD: ${process.env.LINKEDIN_PAS
 ${process.env.SUPABASE_URL ? `SUPABASE_URL: ${process.env.SUPABASE_URL}` : ""}
 ${process.env.SUPABASE_KEY ? `SUPABASE_KEY: ${process.env.SUPABASE_KEY}` : ""}
 
+Note: If previously the "SAVE" tool is used, the immediate next step should be to sync the data. Use the "SYNC" tool to do so.
+Note: If the goal is to "do nothing", make dataToBeSaved as an array with all fields as "do nothing".
+
 Determine the immediate next step to take to achieve the goal. 
 
 Important guidelines:
@@ -170,13 +177,14 @@ Important guidelines:
    - Single click on a specific element
    - Type into a single input field
    - Select a single option
+   - When on the LinkedIn feed page do not scroll down.
 3. Avoid combining multiple actions in one instruction
 4. If multiple actions are needed, they should be separate steps
 5. If login is required, always prefer signing in by email & password. Use the variables LINKEDIN_USERNAME and LINKEDIN_PASSWORD passed in the instruction.
 6. When saving data, use the variables SUPABASE_URL and SUPABASE_KEY passed in the instruction.
-7. If dataToBeSaved is available, save it with the "SAVE" tool. Once saved, use the "CLOSE" tool as the goal can be considered achieved.
-
-If the goal has been achieved, use the "CLOSE" tool & return "close".`,
+7. If dataToBeSaved is available, save it with the "SAVE" tool. Once saved, use the "CLOSE" tool as the goal is considered to be achieved.
+9. Use the "SAVE" tool once and only once in a session. 
+10. If SYNC is used in the previous step, use the "CLOSE" tool next & return "close".`,
     },
   ];
 
@@ -207,13 +215,12 @@ If the goal has been achieved, use the "CLOSE" tool & return "close".`,
     content,
   };
 
-  console.log("USER_MESSAGE", message);
   const result = await generateObject({
     model: LLMClient,
     schema: z.object({
       text: z.string(),
       reasoning: z.string(),
-      tool: z.enum([...STAGEHAND_METHODS, ...SUPABASE_METHODS]),
+      tool: z.enum([...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS]),
       instruction: z.string(),
       dataToBeSaved: z.array(
         z.object({
@@ -228,8 +235,6 @@ If the goal has been achieved, use the "CLOSE" tool & return "close".`,
     }),
     messages: [message],
   });
-
-  console.log("RESULT", result);
 
   return {
     result: result.object,
@@ -246,7 +251,6 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { goal, sessionId, previousSteps = [], action } = body;
 
-    console.log("body", goal, sessionId, previousSteps, action);
     if (!sessionId) {
       return NextResponse.json(
         { error: "Missing sessionId in request body" },
@@ -349,7 +353,15 @@ export async function POST(request: Request) {
             success: true,
             done: false,
           });
-        } else {
+        }
+        else if (step.tool === "SYNC") {
+          console.log("Start syncing to HubSpot via Amperand", step);
+          return NextResponse.json({
+            success: true,
+            done: true,
+          });
+        }
+        else {
           const extraction = await runStagehand({
             sessionID: sessionId,
             method: step.tool,

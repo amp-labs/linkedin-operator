@@ -7,7 +7,14 @@ import Image from "next/image";
 import { useAtom } from "jotai/react";
 import { contextIdAtom } from "../atoms";
 import posthog from "posthog-js";
-import ReactConfetti from 'react-confetti';
+import ReactConfetti from "react-confetti";
+import { ToolType } from "../api/agent/route";
+
+const PROJECT_ID = process.env.NEXT_PUBLIC_AMPERAND_PROJECT_ID!;
+const API_KEY = process.env.NEXT_PUBLIC_AMPERAND_API_KEY!;
+const GROUP_REF = process.env.NEXT_PUBLIC_AMPERAND_GROUP_REF!;
+const CONSUMER_REF = "test-consumer-" + Date.now().toString();
+const PROVIDER = "hubspot";
 
 interface ChatFeedProps {
   initialMessage?: string;
@@ -18,7 +25,7 @@ interface ChatFeedProps {
 export interface BrowserStep {
   text: string;
   reasoning: string;
-  tool: "GOTO" | "ACT" | "EXTRACT" | "OBSERVE" | "CLOSE" | "WAIT" | "NAVBACK";
+  tool: ToolType;
   instruction: string;
   stepNumber?: number;
 }
@@ -38,6 +45,11 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const [isAgentFinished, setIsAgentFinished] = useState(false);
   const [contextId, setContextId] = useAtom(contextIdAtom);
+
+  const [connections, setConnections] = useState([]);
+  const [error, setError] = useState<string | null>(null);
+
+  console.log("contextId", contextId);
   const agentStateRef = useRef<AgentState>({
     sessionId: null,
     sessionUrl: null,
@@ -56,6 +68,8 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
   });
 
   const [showConfetti, setShowConfetti] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [isSyncSuccessful, setIsSyncSuccessful] = useState(false);
 
   const scrollToBottom = useCallback(() => {
     if (chatContainerRef.current) {
@@ -67,23 +81,25 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
   useEffect(() => {
     if (
       uiState.steps.length > 0 &&
-      uiState.steps[uiState.steps.length - 1].tool === "CLOSE"
+      (uiState.steps[uiState.steps.length - 1].tool === "CLOSE" ||
+        uiState.steps[uiState.steps.length - 1].tool === "SYNC")
     ) {
-      setIsAgentFinished(true);
-      setShowConfetti(true);
-      setTimeout(() => setShowConfetti(false), 5000);
-      
-      fetch("/api/session", {
-        method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          sessionId: uiState.sessionId,
-        }),
-      });
+      if (isSyncSuccessful) {
+        setIsAgentFinished(true);
+        setShowConfetti(true);
+        setTimeout(() => setShowConfetti(false), 5000);
+        fetch("/api/session", {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            sessionId: uiState.sessionId,
+          }),
+        });
+      }
     }
-  }, [uiState.sessionId, uiState.steps]);
+  }, [uiState.sessionId, uiState.steps, isSyncSuccessful]);
 
   useEffect(() => {
     scrollToBottom();
@@ -216,20 +232,35 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
               }
 
               // Execute the step
-              const executeResponse = await fetch("/api/agent", {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  sessionId: sessionData.sessionId,
-                  step: nextStepData.result,
-                  action: "EXECUTE_STEP",
-                }),
-              });
+              let executeResponse;
+              try {
+                executeResponse = await fetch("/api/agent", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    sessionId: sessionData.sessionId,
+                    step: nextStepData.result,
+                    action: "EXECUTE_STEP",
+                  }),
+                });
+              } catch (error) {
+                console.error("Deleting session:", error);
+                await fetch("/api/session", {
+                  method: "DELETE",
+                  headers: {
+                    "Content-Type": "application/json",
+                  },
+                  body: JSON.stringify({
+                    sessionId: sessionData.sessionId,
+                  }),
+                });
+                throw error;
+              }
 
               const executeData = await executeResponse.json();
-
+              console.log("executeData", executeData);
               posthog.capture("agent_execute_step", {
                 goal: initialMessage,
                 sessionId: sessionData.sessionId,
@@ -256,6 +287,13 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
 
     initializeSession();
   }, [initialMessage]);
+
+  useEffect(() => {
+    if (!PROJECT_ID || !API_KEY || !GROUP_REF) {
+      console.error("Missing required environment variables");
+      setError("Configuration error: Missing required environment variables");
+    }
+  }, []);
 
   // Spring configuration for smoother animations
   const springConfig = {
@@ -285,6 +323,36 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     hidden: { opacity: 0, y: 20 },
     visible: { opacity: 1, y: 0 },
     exit: { opacity: 0, y: -20 },
+  };
+
+  // Add this new function to handle sync
+  const handleSync = async () => {
+    setIsSyncing(true);
+    try {
+      const response = await fetch("/api/sync", {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        // You might want to show a success message or update UI
+        setIsSyncSuccessful(true);
+        posthog.capture("sync_contacts_success", {
+          total_processed: data.total_processed,
+          successful_syncs: data.successful_syncs,
+        });
+      } else {
+        console.error("Sync failed:", data.error);
+      }
+    } catch (error) {
+      console.error("Error syncing contacts:", error);
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   return (
@@ -421,11 +489,164 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
                         {step.tool}
                       </span>
                     </div>
-                    <p className="font-medium">{step.text}</p>
-                    <p className="text-sm text-gray-600">
-                      <span className="font-semibold">Reasoning: </span>
-                      {step.reasoning}
-                    </p>
+
+                    {step.tool === "SYNC" ? (
+                      <div className="mt-4 space-y-2">
+                        {connections?.length < 1 && (
+                          <button
+                            className="w-full px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:bg-orange-400"
+                            onClick={() => {
+                              const options = {
+                                method: "POST",
+                                headers: { "Content-Type": "text/json" },
+                                body: JSON.stringify({
+                                  projectId: PROJECT_ID,
+                                  groupRef: GROUP_REF,
+                                  consumerRef: CONSUMER_REF,
+                                  provider: PROVIDER,
+                                }),
+                              };
+                              if (connections.length < 1) {
+                                setIsLoading(true);
+                                fetch(
+                                  "https://api.withampersand.com/v1/oauth-connect",
+                                  options
+                                )
+                                  .then((response) => response.text())
+                                  .then((response) => {
+                                    console.log(
+                                      "OAuth url for HubSpot: ",
+                                      response
+                                    );
+                                    setIsLoading(true);
+                                    const newWindow = window.open(
+                                      String(response),
+                                      "_blank"
+                                    );
+                                    if (newWindow) {
+                                      const timer = setInterval(() => {
+                                        if (newWindow.closed) {
+                                          clearInterval(timer);
+                                          const options = {
+                                            method: "GET",
+                                            headers: { "X-Api-Key": API_KEY },
+                                          };
+
+                                          fetch(
+                                            `https://api.withampersand.com/v1/projects/${PROJECT_ID}/connections?provider=${PROVIDER}&groupRef=${GROUP_REF}&consumerRef=${CONSUMER_REF}`,
+                                            options
+                                          )
+                                            .then((response) => response.json())
+                                            .then((response) => {
+                                              console.log(
+                                                "Current connections for HubSpot for this user: ",
+                                                response
+                                              );
+                                              setConnections(response);
+                                              // Create installation for this integration
+
+                                              const options = {
+                                                method: "POST",
+                                                headers: {
+                                                  "X-Api-Key": API_KEY,
+                                                  "Content-Type":
+                                                    "application/json",
+                                                },
+                                                body: JSON.stringify({
+                                                  groupRef: GROUP_REF,
+                                                  connectionId: response[0].id,
+                                                  config: {
+                                                    createdBy:
+                                                      "api:create-installation",
+                                                    content: {
+                                                      provider: "hubspot",
+                                                      read: {
+                                                        objects: {},
+                                                      },
+                                                      write: {
+                                                        objects: {},
+                                                      },
+                                                      proxy: {
+                                                        enabled: true,
+                                                      },
+                                                    },
+                                                  },
+                                                }),
+                                              };
+
+                                              fetch(
+                                                `https://api.withampersand.com/v1/projects/${PROJECT_ID}/integrations/${process.env.NEXT_PUBLIC_AMPERAND_HUBSPOT_INTEGRATION_ID}/installations`,
+                                                options
+                                              )
+                                                .then((response) =>
+                                                  response.json()
+                                                )
+                                                .then((response) =>
+                                                  console.log(
+                                                    "Installation created for HubSpot: ",
+                                                    response
+                                                  )
+                                                )
+                                                .catch((err) =>
+                                                  console.error(err)
+                                                );
+
+                                              if (
+                                                Object.keys(response || [])
+                                                  .length > 0
+                                              ) {
+                                                setError(null);
+                                              } else {
+                                                setError(
+                                                  "Failed to connect to HubSpot"
+                                                );
+                                              }
+                                              setIsLoading(false);
+                                            })
+                                            .catch((err) => {
+                                              setError(err);
+                                              setIsLoading(false);
+                                            });
+                                        }
+                                      }, 500);
+                                    } else {
+                                      setIsLoading(false);
+                                    }
+                                  })
+                                  .catch((err) => console.error(err));
+                              }
+                            }}
+                            disabled={connections?.length >= 1}
+                          >
+                            {connections?.length >= 1 ? "Connected" : "Connect"}
+                          </button>
+                        )}
+                        {error && (
+                          <p className="text-red-500 text-xs">{error}</p>
+                        )}
+                        {connections?.length >= 1 && (
+                          <button
+                            className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-green-400"
+                            onClick={handleSync}
+                            disabled={isSyncing || isSyncSuccessful}
+                          >
+                            {isSyncing
+                              ? "Syncing..."
+                              : isSyncSuccessful
+                              ? "Sync Successful"
+                              : "Sync Contacts to HubSpot"}
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <>
+                        <p className="font-medium">{step.text}</p>
+                        <p className="text-sm text-gray-600">
+                          <span className="font-semibold">Reasoning: </span>
+                          {step.reasoning}
+                        </p>
+                      </>
+                    )}
                   </motion.div>
                 ))}
                 {isLoading && (

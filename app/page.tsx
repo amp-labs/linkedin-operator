@@ -157,10 +157,10 @@ export default function Home() {
                 >
                   <div className="relative w-full">
                     <input
-                      defaultValue="Find 2 connections from my network and save it"
+                      defaultValue="Find 2 connections that are part of my network, save it, and sync it to HubSpot"
                       name="message"
                       type="text"
-                      placeholder="Find 2 connections from my network and save it"
+                      placeholder="Find 2 connections that are part of my network, save it, and sync it to HubSpot"
                       className="w-full px-4 py-3 pr-[100px] border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#6222e7] focus:border-transparent font-ppsupply"
                     />
                     <AnimatedButton type="submit">Run</AnimatedButton>
