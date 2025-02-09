@@ -9,12 +9,12 @@ import { contextIdAtom } from "../atoms";
 import posthog from "posthog-js";
 import ReactConfetti from "react-confetti";
 import { ToolType } from "../api/agent/route";
+import SyncHubSpot from "./SyncHubSpot";
+import SignInForm from "./SignInForm";
 
 const PROJECT_ID = process.env.NEXT_PUBLIC_AMPERAND_PROJECT_ID!;
 const API_KEY = process.env.NEXT_PUBLIC_AMPERAND_API_KEY!;
 const GROUP_REF = process.env.NEXT_PUBLIC_AMPERAND_GROUP_REF!;
-const CONSUMER_REF = "test-consumer-" + Date.now().toString();
-const PROVIDER = "hubspot";
 
 interface ChatFeedProps {
   initialMessage?: string;
@@ -28,6 +28,10 @@ export interface BrowserStep {
   tool: ToolType;
   instruction: string;
   stepNumber?: number;
+  credentials?: {
+    usernameOrEmail: string;
+    password: string;
+  };
 }
 
 interface AgentState {
@@ -45,11 +49,10 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
   const chatContainerRef = useRef<HTMLDivElement>(null);
   const [isAgentFinished, setIsAgentFinished] = useState(false);
   const [contextId, setContextId] = useAtom(contextIdAtom);
+  const [showConfetti, setShowConfetti] = useState(false);
+  const [isSyncSuccessful, setIsSyncSuccessful] = useState(false);
+  const [isWaitingForHumanAction, setIsWaitingForHumanAction] = useState(false);
 
-  const [connections, setConnections] = useState([]);
-  const [error, setError] = useState<string | null>(null);
-
-  console.log("contextId", contextId);
   const agentStateRef = useRef<AgentState>({
     sessionId: null,
     sessionUrl: null,
@@ -66,10 +69,6 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     sessionUrl: null,
     steps: [],
   });
-
-  const [showConfetti, setShowConfetti] = useState(false);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [isSyncSuccessful, setIsSyncSuccessful] = useState(false);
 
   const scrollToBottom = useCallback(() => {
     if (chatContainerRef.current) {
@@ -105,8 +104,118 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     scrollToBottom();
   }, [uiState.steps, scrollToBottom]);
 
+  const agentLoop = async (sessionData: {
+    sessionId: string;
+    contextId: string;
+  }) => {
+    while (true) {
+      {
+        // Get next step from LLM
+        const nextStepResponse = await fetch("/api/agent", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            goal: initialMessage,
+            sessionId: sessionData.sessionId,
+            previousSteps: agentStateRef.current.steps,
+            action: "GET_NEXT_STEP",
+          }),
+        });
+
+        const nextStepData = await nextStepResponse.json();
+
+        if (!nextStepData.success) {
+          throw new Error("Failed to get next step");
+        }
+
+        // Add the next step to UI immediately after receiving it
+        const nextStep = {
+          ...nextStepData.result,
+          stepNumber: agentStateRef.current.steps.length + 1,
+        };
+
+        agentStateRef.current = {
+          ...agentStateRef.current,
+          steps: [...agentStateRef.current.steps, nextStep],
+        };
+
+        setUiState((prev) => ({
+          ...prev,
+          steps: agentStateRef.current.steps,
+        }));
+
+        // Break after adding the CLOSE step to UI
+        if (nextStepData.done || nextStepData.result.tool === "CLOSE") {
+          break;
+        }
+
+        // If the agent is waiting for human action, break
+        if (nextStepData.result.tool === "SIGN_IN") {
+          console.log("Pausing agent loop", nextStepData.result?.tool);
+          setIsWaitingForHumanAction(true);
+          break;
+        }
+
+        // Execute the step
+        let executeResponse;
+        try {
+          executeResponse = await fetch("/api/agent", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              sessionId: sessionData.sessionId,
+              step: nextStepData.result,
+              action: "EXECUTE_STEP",
+            }),
+          });
+        } catch (error) {
+          console.error("Deleting session:", error);
+          await fetch("/api/session", {
+            method: "DELETE",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              sessionId: sessionData.sessionId,
+            }),
+          });
+          throw error;
+        }
+
+        const executeData = await executeResponse.json();
+        posthog.capture("agent_execute_step", {
+          goal: initialMessage,
+          sessionId: sessionData.sessionId,
+          contextId: sessionData.contextId,
+          step: nextStepData.result,
+        });
+
+        if (!executeData.success) {
+          throw new Error("Failed to execute step");
+        }
+
+        if (executeData.done) {
+          break;
+        }
+      }
+    }
+  };
+
+  // Add this new function to resume the agent loop
+  const resumeAgentLoop = async () => {
+    if (!uiState.sessionId || !contextId) return;
+
+    setIsWaitingForHumanAction(false);
+    console.log("Resuming agent loop");
+    await agentLoop({ sessionId: uiState.sessionId, contextId });
+  };
+
   useEffect(() => {
-    console.log("useEffect called");
+    console.log("useEffect called", initialMessage, isWaitingForHumanAction);
     const initializeSession = async () => {
       if (initializationRef.current) return;
       initializationRef.current = true;
@@ -188,93 +297,9 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
               steps: [newStep],
             }));
 
-            // Continue with subsequent steps
-            while (true) {
-              // Get next step from LLM
-              const nextStepResponse = await fetch("/api/agent", {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  goal: initialMessage,
-                  sessionId: sessionData.sessionId,
-                  previousSteps: agentStateRef.current.steps,
-                  action: "GET_NEXT_STEP",
-                }),
-              });
-
-              const nextStepData = await nextStepResponse.json();
-
-              if (!nextStepData.success) {
-                throw new Error("Failed to get next step");
-              }
-
-              // Add the next step to UI immediately after receiving it
-              const nextStep = {
-                ...nextStepData.result,
-                stepNumber: agentStateRef.current.steps.length + 1,
-              };
-
-              agentStateRef.current = {
-                ...agentStateRef.current,
-                steps: [...agentStateRef.current.steps, nextStep],
-              };
-
-              setUiState((prev) => ({
-                ...prev,
-                steps: agentStateRef.current.steps,
-              }));
-
-              // Break after adding the CLOSE step to UI
-              if (nextStepData.done || nextStepData.result.tool === "CLOSE") {
-                break;
-              }
-
-              // Execute the step
-              let executeResponse;
-              try {
-                executeResponse = await fetch("/api/agent", {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                  },
-                  body: JSON.stringify({
-                    sessionId: sessionData.sessionId,
-                    step: nextStepData.result,
-                    action: "EXECUTE_STEP",
-                  }),
-                });
-              } catch (error) {
-                console.error("Deleting session:", error);
-                await fetch("/api/session", {
-                  method: "DELETE",
-                  headers: {
-                    "Content-Type": "application/json",
-                  },
-                  body: JSON.stringify({
-                    sessionId: sessionData.sessionId,
-                  }),
-                });
-                throw error;
-              }
-
-              const executeData = await executeResponse.json();
-              console.log("executeData", executeData);
-              posthog.capture("agent_execute_step", {
-                goal: initialMessage,
-                sessionId: sessionData.sessionId,
-                contextId: sessionData.contextId,
-                step: nextStepData.result,
-              });
-
-              if (!executeData.success) {
-                throw new Error("Failed to execute step");
-              }
-
-              if (executeData.done) {
-                break;
-              }
+            // Only start the agent loop if not waiting for human action
+            if (!isWaitingForHumanAction) {
+              await agentLoop(sessionData);
             }
           }
         } catch (error) {
@@ -286,7 +311,7 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     };
 
     initializeSession();
-  }, [initialMessage]);
+  }, [initialMessage, isWaitingForHumanAction]);
 
   useEffect(() => {
     if (!PROJECT_ID || !API_KEY || !GROUP_REF) {
@@ -323,36 +348,6 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     hidden: { opacity: 0, y: 20 },
     visible: { opacity: 1, y: 0 },
     exit: { opacity: 0, y: -20 },
-  };
-
-  // Add this new function to handle sync
-  const handleSync = async () => {
-    setIsSyncing(true);
-    try {
-      const response = await fetch("/api/sync", {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        // You might want to show a success message or update UI
-        setIsSyncSuccessful(true);
-        posthog.capture("sync_contacts_success", {
-          total_processed: data.total_processed,
-          successful_syncs: data.successful_syncs,
-        });
-      } else {
-        console.error("Sync failed:", data.error);
-      }
-    } catch (error) {
-      console.error("Error syncing contacts:", error);
-    } finally {
-      setIsSyncing(false);
-    }
   };
 
   return (
@@ -416,7 +411,7 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
           </div>
 
           {(() => {
-            console.log("Session URL:", uiState.sessionUrl);
+            console.debug("Session URL:", uiState.sessionUrl);
             return null;
           })()}
 
@@ -491,153 +486,42 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
                     </div>
 
                     {step.tool === "SYNC" ? (
-                      <div className="mt-4 space-y-2">
-                        {connections?.length < 1 && (
-                          <button
-                            className="w-full px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700 disabled:bg-orange-400"
-                            onClick={() => {
-                              const options = {
-                                method: "POST",
-                                headers: { "Content-Type": "text/json" },
-                                body: JSON.stringify({
-                                  projectId: PROJECT_ID,
-                                  groupRef: GROUP_REF,
-                                  consumerRef: CONSUMER_REF,
-                                  provider: PROVIDER,
-                                }),
-                              };
-                              if (connections.length < 1) {
-                                setIsLoading(true);
-                                fetch(
-                                  "https://api.withampersand.com/v1/oauth-connect",
-                                  options
-                                )
-                                  .then((response) => response.text())
-                                  .then((response) => {
-                                    console.log(
-                                      "OAuth url for HubSpot: ",
-                                      response
-                                    );
-                                    setIsLoading(true);
-                                    const newWindow = window.open(
-                                      String(response),
-                                      "_blank"
-                                    );
-                                    if (newWindow) {
-                                      const timer = setInterval(() => {
-                                        if (newWindow.closed) {
-                                          clearInterval(timer);
-                                          const options = {
-                                            method: "GET",
-                                            headers: { "X-Api-Key": API_KEY },
-                                          };
+                      <SyncHubSpot
+                        onSyncSuccess={() => setIsSyncSuccessful(true)}
+                      />
+                    ) : step.tool === "SIGN_IN" ? (
+                      <SignInForm
+                        onSubmit={async (credentials) => {
+                          try {
+                            console.log(
+                              "Signing in with credentials:",
+                              credentials
+                            );
+                            // Add the next step to UI immediately after receiving it
+                            const nextStep = {
+                              credentials: credentials,
+                              text: "SIGN_TOOL is used to get credentials. The immediate next step is to sign in to LinkedIn using email and password, as the credentials are now provided. This will allow access to the network to find and save connections.",
+                              reasoning:
+                                "Since the goal is to find connections within the network and credentials are now provided, the next step is to sign in to LinkedIn. This will enable access to the user's network, allowing the retrieval and saving of connections.",
+                              tool: "ACT" as ToolType,
+                              instruction:
+                                "Sign in to LinkedIn using email and password.",
+                              stepNumber:
+                                agentStateRef.current.steps.length + 1,
+                            };
 
-                                          fetch(
-                                            `https://api.withampersand.com/v1/projects/${PROJECT_ID}/connections?provider=${PROVIDER}&groupRef=${GROUP_REF}&consumerRef=${CONSUMER_REF}`,
-                                            options
-                                          )
-                                            .then((response) => response.json())
-                                            .then((response) => {
-                                              console.log(
-                                                "Current connections for HubSpot for this user: ",
-                                                response
-                                              );
-                                              setConnections(response);
-                                              // Create installation for this integration
-
-                                              const options = {
-                                                method: "POST",
-                                                headers: {
-                                                  "X-Api-Key": API_KEY,
-                                                  "Content-Type":
-                                                    "application/json",
-                                                },
-                                                body: JSON.stringify({
-                                                  groupRef: GROUP_REF,
-                                                  connectionId: response[0].id,
-                                                  config: {
-                                                    createdBy:
-                                                      "api:create-installation",
-                                                    content: {
-                                                      provider: "hubspot",
-                                                      read: {
-                                                        objects: {},
-                                                      },
-                                                      write: {
-                                                        objects: {},
-                                                      },
-                                                      proxy: {
-                                                        enabled: true,
-                                                      },
-                                                    },
-                                                  },
-                                                }),
-                                              };
-
-                                              fetch(
-                                                `https://api.withampersand.com/v1/projects/${PROJECT_ID}/integrations/${process.env.NEXT_PUBLIC_AMPERAND_HUBSPOT_INTEGRATION_ID}/installations`,
-                                                options
-                                              )
-                                                .then((response) =>
-                                                  response.json()
-                                                )
-                                                .then((response) =>
-                                                  console.log(
-                                                    "Installation created for HubSpot: ",
-                                                    response
-                                                  )
-                                                )
-                                                .catch((err) =>
-                                                  console.error(err)
-                                                );
-
-                                              if (
-                                                Object.keys(response || [])
-                                                  .length > 0
-                                              ) {
-                                                setError(null);
-                                              } else {
-                                                setError(
-                                                  "Failed to connect to HubSpot"
-                                                );
-                                              }
-                                              setIsLoading(false);
-                                            })
-                                            .catch((err) => {
-                                              setError(err);
-                                              setIsLoading(false);
-                                            });
-                                        }
-                                      }, 500);
-                                    } else {
-                                      setIsLoading(false);
-                                    }
-                                  })
-                                  .catch((err) => console.error(err));
-                              }
-                            }}
-                            disabled={connections?.length >= 1}
-                          >
-                            {connections?.length >= 1 ? "Connected" : "Connect"}
-                          </button>
-                        )}
-                        {error && (
-                          <p className="text-red-500 text-xs">{error}</p>
-                        )}
-                        {connections?.length >= 1 && (
-                          <button
-                            className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:bg-green-400"
-                            onClick={handleSync}
-                            disabled={isSyncing || isSyncSuccessful}
-                          >
-                            {isSyncing
-                              ? "Syncing..."
-                              : isSyncSuccessful
-                              ? "Sync Successful"
-                              : "Sync Contacts to HubSpot"}
-                          </button>
-                        )}
-                      </div>
+                            agentStateRef.current = {
+                              ...agentStateRef.current,
+                              steps: [...agentStateRef.current.steps, nextStep],
+                            };
+                            // Resume the ag  ent loop after successful sign in
+                            await resumeAgentLoop();
+                          } catch (error) {
+                            console.error("Sign in error:", error);
+                            throw error;
+                          }
+                        }}
+                      />
                     ) : (
                       <>
                         <p className="font-medium">{step.text}</p>

@@ -42,12 +42,6 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  // Check for LinkedIn credentials
-  if (!process.env.LINKEDIN_USERNAME || !process.env.LINKEDIN_PASSWORD) {
-    throw new Error(
-      "LinkedIn credentials are missing. Please add LINKEDIN_USERNAME and LINKEDIN_PASSWORD to your .env file"
-    );
-  }
 
   if (!process.env.SUPABASE_URL || !process.env.SUPABASE_KEY) {
     throw new Error(

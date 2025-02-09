@@ -23,12 +23,12 @@ const STAGEHAND_METHODS = [
   "SCREENSHOT",
 ] as const;
 const SUPABASE_METHODS = ["SAVE"] as const;
-
+const CREDENTIALS_METHODS = ["SIGN_IN"] as const;
 const AMPERSAND_METHODS = ["SYNC"] as const;
 
 type STAGEHAND_METHOD_TYPE = (typeof STAGEHAND_METHODS)[number];
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const TOOL_TYPES = [...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS] as const;
+const TOOL_TYPES = [...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS, ...CREDENTIALS_METHODS] as const;
 
 export type ToolType = (typeof TOOL_TYPES)[number];
 
@@ -37,16 +37,33 @@ type Step = {
   reasoning: string;
   tool: ToolType;
   instruction: string;
+  dataToBeSaved?: {
+    connection: {
+      name: string;
+      bio: string;
+      url: string;
+      rest: object;
+    }[];
+  };
+  credentials?: {
+    usernameOrEmail: string;
+    password: string;
+  };
 };
 
 async function runStagehand({
   sessionID,
   method,
   instruction,
+  credentials,
 }: {
   sessionID: string;
   method: STAGEHAND_METHOD_TYPE;
   instruction?: string;
+  credentials?: {
+    usernameOrEmail: string;
+    password: string;
+  };
 }) {
   const stagehand = new Stagehand({
     browserbaseSessionID: sessionID,
@@ -70,8 +87,8 @@ async function runStagehand({
         await page.act({
           action: instruction!,
           variables: {
-            LINKEDIN_USERNAME: process.env.LINKEDIN_USERNAME!,
-            LINKEDIN_PASSWORD: process.env.LINKEDIN_PASSWORD!,
+            USERNAME_OR_EMAIL: credentials?.usernameOrEmail || '',
+            PASSWORD: credentials?.password || '',
           },
         });
         break;
@@ -82,9 +99,10 @@ async function runStagehand({
       }
 
       case "OBSERVE":
+        // @ts-ignore
         return await page.observe({
           instruction,
-          useAccessibilityTree: true,
+          onlyVisible: true,
         });
 
       case "CLOSE":
@@ -138,6 +156,18 @@ async function sendPrompt({
     console.error("Error getting page info:", error);
   }
 
+  // Find credentials from previous steps if they exist
+  const credentials = previousSteps.find(step => step.credentials)?.credentials;
+  const dataToBeSaved = previousSteps.find(step => step.dataToBeSaved)?.dataToBeSaved;
+  // Add credentials to all subsequent steps if they exist
+  if (credentials) {
+    previousSteps = previousSteps.map(step => ({
+      ...step,
+      credentials,
+      dataToBeSaved
+    }));
+  }
+
   const content: UserContent = [
     {
       type: "text",
@@ -155,20 +185,18 @@ Step ${index + 1}:
 - Reasoning: ${step.reasoning}
 - Tool Used: ${step.tool}
 - Instruction: ${step.instruction}
+- Credentials: ${step.credentials ? `USERNAME_OR_EMAIL: ${step.credentials.usernameOrEmail}, PASSWORD: ${step.credentials.password}` : "No credentials provided"}
 `
   )
   .join("\n")}`
     : ""
 }
 
-These are the variables available to you:
-${process.env.LINKEDIN_USERNAME ? `LINKEDIN_USERNAME: ${process.env.LINKEDIN_USERNAME}` : ""}
-${process.env.LINKEDIN_PASSWORD ? `LINKEDIN_PASSWORD: ${process.env.LINKEDIN_PASSWORD}` : ""}
-${process.env.SUPABASE_URL ? `SUPABASE_URL: ${process.env.SUPABASE_URL}` : ""}
-${process.env.SUPABASE_KEY ? `SUPABASE_KEY: ${process.env.SUPABASE_KEY}` : ""}
 
 Note: If previously the "SAVE" tool is used, the immediate next step should be to sync the data. Use the "SYNC" tool to do so.
 Note: If the goal is to "do nothing", make dataToBeSaved as an array with all fields as "do nothing".
+Note: If the credentials are provided, use them to sign in as the immediate next step.
+Note: if previusly the "SIGN_IN" tool is used, the immediate next step should be to use the "ACT" tool to sign in to LinkedIn using email and password.
 
 Determine the immediate next step to take to achieve the goal. 
 
@@ -181,7 +209,7 @@ Important guidelines:
    - When on the LinkedIn feed page do not scroll down.
 3. Avoid combining multiple actions in one instruction
 4. If multiple actions are needed, they should be separate steps
-5. If login is required, always prefer signing in by email & password. Use the variables LINKEDIN_USERNAME and LINKEDIN_PASSWORD passed in the instruction.
+5. If login is required, always prefer signing in by email & password. Use the variables USERNAME_OR_EMAIL and PASSWORD passed in the credentials . If user credentials for LinkedIn (USERNAME_OR_EMAIL and PASSWORD) are empty strings, use the "SIGN_IN" tool as the immediate next step.
 6. When saving data, use the variables SUPABASE_URL and SUPABASE_KEY passed in the instruction.
 7. If dataToBeSaved is available, save it with the "SAVE" tool. Once saved, use the "CLOSE" tool as the goal is considered to be achieved.
 9. Use the "SAVE" tool once and only once in a session. 
@@ -221,7 +249,7 @@ Important guidelines:
     schema: z.object({
       text: z.string(),
       reasoning: z.string(),
-      tool: z.enum([...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS]),
+      tool: z.enum([...STAGEHAND_METHODS, ...SUPABASE_METHODS, ...AMPERSAND_METHODS, ...CREDENTIALS_METHODS]),
       instruction: z.string(),
       dataToBeSaved: z.array(
         z.object({
@@ -233,6 +261,10 @@ Important guidelines:
           })).optional().describe("The data to be saved in the json format"), 
         })
       ).optional().describe("The data to be saved in the json format"), 
+      credentials: z.object({
+        usernameOrEmail: z.string().describe("The usernameOrEmail of the LinkedIn connection"),
+        password: z.string().describe("The password of the LinkedIn connection"),
+      }).optional().describe("The credentials to be used for the LinkedIn connection"),
     }),
     messages: [message],
   });
@@ -251,7 +283,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { goal, sessionId, previousSteps = [], action } = body;
-
+    console.log("action", action, previousSteps);
     if (!sessionId) {
       return NextResponse.json(
         { error: "Missing sessionId in request body" },
@@ -367,6 +399,7 @@ export async function POST(request: Request) {
             sessionID: sessionId,
             method: step.tool,
             instruction: step.instruction,
+            credentials: step.credentials,
           });
           return NextResponse.json({
             success: true,

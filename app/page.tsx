@@ -138,7 +138,7 @@ export default function Home() {
                     Open Prospector
                   </h1>
                   <p className="text-base font-ppsupply text-gray-500 text-center">
-                    Prospect with AI on the browser, for free
+                    Prospect with AI on LinkedIn, for free 
                   </p>
                 </div>
 
@@ -156,11 +156,11 @@ export default function Home() {
                   className="w-full max-w-[720px] flex flex-col items-center gap-3"
                 >
                   <div className="relative w-full">
-                    <input
-                      defaultValue="Find 2 connections that are part of my network, save it, and sync it to HubSpot"
+                    <textarea
+                      style={{ height: "150px" }}
+                      defaultValue="Find 2 connections that I see in my LinkedIn feed, save it in the database, and sync it to HubSpot"
                       name="message"
-                      type="text"
-                      placeholder="Find 2 connections that are part of my network, save it, and sync it to HubSpot"
+                      placeholder="Find 2 connections that I see in my LinkedIn feed, save it in the database, and sync it to HubSpot"
                       className="w-full px-4 py-3 pr-[100px] border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#6222e7] focus:border-transparent font-ppsupply"
                     />
                     <AnimatedButton type="submit">Run</AnimatedButton>
