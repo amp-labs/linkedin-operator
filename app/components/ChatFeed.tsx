@@ -12,9 +12,6 @@ import { ToolType } from "../api/agent/route";
 import SyncHubSpot from "./SyncHubSpot";
 import SignInForm from "./SignInForm";
 
-const PROJECT_ID = process.env.NEXT_PUBLIC_AMPERAND_PROJECT_ID!;
-const API_KEY = process.env.NEXT_PUBLIC_AMPERAND_API_KEY!;
-const GROUP_REF = process.env.NEXT_PUBLIC_AMPERAND_GROUP_REF!;
 
 interface ChatFeedProps {
   initialMessage?: string;
@@ -313,12 +310,6 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
     initializeSession();
   }, [initialMessage, isWaitingForHumanAction]);
 
-  useEffect(() => {
-    if (!PROJECT_ID || !API_KEY || !GROUP_REF) {
-      console.error("Missing required environment variables");
-      setError("Configuration error: Missing required environment variables");
-    }
-  }, []);
 
   // Spring configuration for smoother animations
   const springConfig = {

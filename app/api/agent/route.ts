@@ -99,6 +99,7 @@ async function runStagehand({
       }
 
       case "OBSERVE":
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         return await page.observe({
           instruction,
