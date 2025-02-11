@@ -7,22 +7,6 @@ import AnimatedButton from "./components/AnimatedButton";
 import Image from "next/image";
 import posthog from "posthog-js";
 
-const Tooltip = ({
-  children,
-  text,
-}: {
-  children: React.ReactNode;
-  text: string;
-}) => {
-  return (
-    <div className="relative group">
-      {children}
-      <span className="absolute hidden group-hover:block w-auto px-3 py-2 min-w-max left-1/2 -translate-x-1/2 translate-y-3 bg-gray-900 text-white text-xs rounded-md font-ppsupply">
-        {text}
-      </span>
-    </div>
-  );
-};
 
 export default function Home() {
   const [isChatVisible, setIsChatVisible] = useState(false);
