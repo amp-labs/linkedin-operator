@@ -367,12 +367,12 @@ export default function ChatFeed({ initialMessage, onClose }: ChatFeedProps) {
         <div className="flex items-center gap-2">
           <Image
             src="/favicon.svg"
-            alt="Open Prospector"
+            alt="LinkedIn Operator"
             className="w-8 h-8"
             width={32}
             height={32}
           />
-          <span className="font-ppneue text-gray-900">Open Prospector</span>
+          <span className="font-ppneue text-gray-900">LinkedIn Operator</span>
         </div>
         <motion.button
           onClick={onClose}

@@ -21,11 +21,11 @@ const ppSupply = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Open Prospector",
+  title: "LinkedIn Operator",
   description: "Prospect with AI on the browser, for free",
   openGraph: {
     images: ["/og.png"],
-    title: "Open Prospector",
+    title: "LinkedIn Operator",
     description: "Prospect with AI on the browser, for free",
     url: "https://prospect.withampersand.com",
   },

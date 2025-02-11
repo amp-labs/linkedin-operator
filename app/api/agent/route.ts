@@ -198,6 +198,7 @@ Note: If previously the "SAVE" tool is used, the immediate next step should be t
 Note: If the goal is to "do nothing", make dataToBeSaved as an array with all fields as "do nothing".
 Note: If the credentials are provided, use them to sign in as the immediate next step.
 Note: if previusly the "SIGN_IN" tool is used, the immediate next step should be to use the "ACT" tool to sign in to LinkedIn using email and password.
+Note: if dataToBeSaved is available, save it with the "SAVE" tool immediately.
 
 Determine the immediate next step to take to achieve the goal. 
 
