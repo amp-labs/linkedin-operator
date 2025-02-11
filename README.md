@@ -1,35 +1,23 @@
 # LinkedIn Operator Agent
 
-An AI-powered LinkedIn automation tool that helps you prospect and manage connections using natural language commands. Built with [Next.js](https://nextjs.org), [Browserbase](https://browserbase.com), [Supabase](https://supabase.com), and [Ampersand](https://ampersand.com).
+A LinkedIn browser agent tool that helps you prospect and manage connections using natural language commands. Built with [Next.js](https://nextjs.org), [Browserbase](https://browserbase.com), [Supabase](https://supabase.com), [AI SDK](https://sdk.vercel.ai/) and [Ampersand](https://withampersand.com).
 
 ## Features
 
 - 🤖 Natural language control of LinkedIn automation
 - 🔄 Automated connection data extraction from LinkedIn feed
 - 💾 Data storage in Supabase database
-- 🔄 Automatic syncing with HubSpot
-- 🔒 Secure credential management
-- 🎯 Easy-to-use interface
+- 🔄 Automatic syncing with HubSpot, Powered by [Ampersand](https://withampersand.com)
 
 ## Tech Stack
 
-- **Frontend**: Next.js, TypeScript, Framer Motion
-- **Backend**: Next.js API Routes
+- **Frontend**: Next.js, TypeScript
+- **Framework**: Next.js / AI SDK by Vercel
 - **Database**: Supabase
 - **Browser Automation**: Browserbase
 - **Integration**: Ampersand
 - **AI**: OpenAI GPT-4o
 
-## Prerequisites
-
-Before you begin, ensure you have:
-
-- Node.js (v16 or higher)
-- npm or pnpm
-- A Supabase account
-- A Browserbase account
-- An Ampersand account
-- An OpenAI API key
 
 ## Environment Variables
 
@@ -37,12 +25,24 @@ Create a `.env` file in the root directory with:
 
 
 ```bash
-env
-OPENAI_API_KEY=your_openai_api_key
-SUPABASE_URL=your_supabase_url
-SUPABASE_KEY=your_supabase_anon_key
-BROWSERBASE_API_KEY=your_browserbase_api_key
-AMPERSAND_API_KEY=your_ampersand_api_key
+# OpenAI API Configuration
+OPENAI_API_KEY=your_openai_api_key_here
+
+# Browserbase Configuration
+BROWSERBASE_API_KEY=your_browserbase_api_key_here
+BROWSERBASE_PROJECT_ID=your_browserbase_project_id_here
+
+
+# Supabase Configuration
+SUPABASE_URL=
+SUPABASE_KEY=
+
+# Amperand Configuration (Sign up here to get started: https://dashboard.withampersand.com/sign-up)
+NEXT_PUBLIC_AMPERAND_API_KEY=
+NEXT_PUBLIC_AMPERAND_PROJECT_ID=
+
+NEXT_PUBLIC_AMPERAND_HUBSPOT_INTEGRATION_ID=
+NEXT_PUBLIC_AMPERAND_GROUP_REF=
 ```
 
 ### Run the development server:
@@ -79,8 +79,8 @@ create table connections (
 6. Check HubSpot for synced connections
 
 Example commands:
-- "Find 2 connections from my LinkedIn feed"
-- "Extract profiles of people who work at Google"
+- "Find 2 connections from my LinkedIn feed, save them & sync it to my HubSpot"
+- "Connect with 10 CTOs by searching and sync them as contacts to my CRM"
 - "Save my recent connections to the database"
 
 
@@ -89,5 +89,4 @@ Example commands:
 - [Browserbase](https://browserbase.com) for browser automation
 - [Supabase](https://supabase.com) for database management
 - [Ampersand](https://ampersand.com) for integration capabilities
-
-A huge shoutout to  [Open Operator](https://github.com/browserbase/open-operator?tab=readme-ov-file) repo by BrowserBase on which this project is based! 🎉 
+- A  shoutout to  [Open Operator](https://github.com/browserbase/open-operator?tab=readme-ov-file) repo by BrowserBase on which this project is based! 🎉 
